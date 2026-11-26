@@ -1,7 +1,5 @@
 source "https://rubygems.org"
 
-ruby "3.4.12"
-
 gem 'rails', '>= 8.0.1'
 
 # The original asset pipeline for Rails [https://github.com/rails/sprockets-rails]

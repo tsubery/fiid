@@ -56,7 +56,6 @@ ActiveAdmin.register_page "Reading List" do
 
     base_query = ReadingLibrary.first().media_items.reading_list
     base_query = base_query.where("media_items.created_at >= ?", days.days.ago) if days
-    base_query = base_query
     total = base_query.count
 
     items = base_query
@@ -70,7 +69,6 @@ ActiveAdmin.register_page "Reading List" do
              author
              sent_to
              ])
-      .uniq
 
     response_json = {
       items: items.map { |(id, title, feed_title, url, published_at, author, sent_to)|
@@ -152,7 +150,9 @@ ActiveAdmin.register_page "Reading List" do
     guid ||= url
 
     unless library
+      Rails.logger.warn("Reading list add_url: no library for #{url.inspect} (#{mime_type})")
       render json: { success: false, error: "No library to attach to #{url}" }, status: :unprocessable_entity
+      return
     end
 
     media_item = MediaItem.find_or_initialize_by(

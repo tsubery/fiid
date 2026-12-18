@@ -41,6 +41,37 @@ class ReadingListControllerTest < ActionDispatch::IntegrationTest
     assert article.reload.archived
   end
 
+  test "add_url answers 422 when there is no library for the url" do
+    Library.where.not(type: "ReadingLibrary").destroy_all
+
+    post admin_reading_list_add_url_url, params: { url: "https://www.youtube.com/watch?v=abc123" }
+
+    assert_response :unprocessable_entity
+    assert_match(/No library/, JSON.parse(response.body)["error"])
+    assert_not MediaItem.exists?(url: "https://www.youtube.com/watch?v=abc123")
+  end
+
+  test "articles lists an item in several libraries once, with a matching total" do
+    reading_library = libraries(:reading_list)
+    shared = media_items(:high_priority_article)
+    libraries(:one).media_items << shared # now in two libraries
+    expected_ids = reading_library.media_items.reading_list.ids
+    assert_includes expected_ids, shared.id
+
+    get admin_reading_list_articles_url(per_page: 1)
+    json = JSON.parse(response.body)
+    assert_equal expected_ids.size, json["total"]
+
+    # Walking every page yields each item exactly once
+    seen = []
+    1.upto(json["total"]) do |page|
+      get admin_reading_list_articles_url(per_page: 1, page: page)
+      seen += JSON.parse(response.body)["items"].map { |item| item["id"] }
+    end
+    assert_equal expected_ids.sort, seen.sort
+    assert_equal seen.uniq, seen
+  end
+
   test "archive API requires authentication" do
     reset!
     article = media_items(:article_unarchived)

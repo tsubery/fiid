@@ -1,10 +1,24 @@
 class IncomingEmailFeed < Feed
   SPAM_EMAIL = ENV.fetch('SPAM_EMAIL')
 
+  # Returns [feed, address] for the first recipient that has a feed (address
+  # is then the feed's own url), or the spam feed and the first recipient
+  # when none has. Addresses compare case-insensitively.
+  def self.target_for(recipients)
+    recipients = Array(recipients).map { |r| r.to_s.downcase }
+    feeds_by_address = where("lower(url) IN (?)", recipients).index_by { |f| f.url.downcase }
+    address = recipients.find { |r| feeds_by_address.key?(r) }
+    if address
+      feed = feeds_by_address.fetch(address)
+      return [feed, feed.url]
+    end
+
+    logger.info("Unknown recipients #{recipients.inspect}, defaulting to spam feed")
+    [find_by!(url: SPAM_EMAIL), recipients.first || SPAM_EMAIL]
+  end
+
   def self.target_feed(email)
-    feed = IncomingEmailFeed.find_by(url: email)
-    feed || Rails.logger.info("Unknonwn recipient #{email.inspect}, defaulting to spam feed")
-    feed || IncomingEmailFeed.find_by!(url: SPAM_EMAIL)
+    target_for([email]).first
   end
 
   # Emails are pushed through a webhook so no need to poll
@@ -29,7 +43,7 @@ class IncomingEmailFeed < Feed
   end
 
   def associate_previous_media_items
-    media_items << MediaItem.where(sent_to: email)
+    media_items << MediaItem.where("lower(sent_to) = ?", email.downcase)
     media_items.each do |media_item|
       libraries.each do |library|
         library.add_media_item(media_item)

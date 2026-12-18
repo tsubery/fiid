@@ -9,9 +9,8 @@ Bundler.require(*Rails.groups)
 module Fiid
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
-    config.load_defaults 7.1
+    config.load_defaults 8.1
     config.active_record.automatically_invert_plural_associations = true
-    config.active_support.to_time_preserves_timezone = :zone
 
     config.action_mailbox.ingress = :sendgrid
 
@@ -31,7 +30,6 @@ module Fiid
     # in config/environments, which are processed later.
     #
     # config.time_zone = "Central Time (US & Canada)"
-    config.eager_load_paths << Rails.root.join("lib")
-    Rails.application.config.session_store :cookie_store, key: 'fiid_session', expire_after: 20.years
+    config.session_store :cookie_store, key: 'fiid_session', expire_after: 20.years
   end
 end

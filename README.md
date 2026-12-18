@@ -24,7 +24,9 @@ Pretty standard Ruby on Rails app. Should be straightforward to run it on Heroku
 * `SPAM_EMAIL` - A default email inbox when target mailbox is not found. In case it's not assing to any library emails would be stored but only be visible on admin dashboard. Works great as a replacement for temporary emails services but avoids blacklisted domains.
 * `HOSTNAME` - Domain name to be used in link generation
 
-Running `rails db:seed` creates a ReadingLibrary, PodcastLibrary and Spam Inbox.
+Running `rails db:seed` creates the reading list, a default podcast library and the spam inbox feed. It is idempotent.
+
+Video downloads need [yt-dlp](https://github.com/yt-dlp/yt-dlp/) at `bin/yt-dlp` and `ffprobe` on the `PATH`. Only YouTube URLs with a plain video id (`[A-Za-z0-9_-]`) are passed to yt-dlp.
 
 ## Usage
 ### Admin endpoints
@@ -35,9 +37,8 @@ Videos are accessible using `/media_items/:media_item_id/video`.
 Podcasts are accessible using `/podcasts/:library_id`. This link should be added to a podcast app.
 
 #### Missing features
-Right now the system relies on podcasts app periodical requests in order to refresh all feeds, including RSS feeds. In order to use the app without podcast feature, a different scheduling mechanism should be implemented. As a workaround, using load balancer healthcheck could be used to trigger the app to refresh content.
+Right now feeds are refreshed after incoming requests (an `after_action` in `ApplicationController`), typically the podcast app polling its feed. In order to use the app without podcast feature, a different scheduling mechanism should be implemented. As a workaround, using load balancer healthcheck could be used to trigger the app to refresh content.
 
 ## Important Disclaimer
 This app is provided as is under the terms of [MIT License](LICENSE).
-[yt-dlp](https://github.com/yt-dlp/yt-dlp/) is bundled in `bin` folder to simplifiy deployments under this [license](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE).
 Please check the terms of service of any 3rd party including Youtube before using this app with their services.

@@ -23,7 +23,7 @@ class YoutubePlaylistFeed < YoutubeFeed
     if new_checksum == etag
       []
     else
-      update!(etag: new_checksum)
+      self.etag = new_checksum # persisted by RetrieveFeedsJob once items are saved
       @episodes = response.lines.map do |line|
         parsed = JSON.parse(line)
         video = Youtube::Video.from_id(parsed.fetch("id"))

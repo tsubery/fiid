@@ -39,7 +39,7 @@ class RssFeed < Feed
     if new_checksum == etag
       []
     else
-      update!(etag: new_checksum)
+      self.etag = new_checksum # persisted by RetrieveFeedsJob once items are saved
 
       content_type = rss_headers["content-type"]
       unless content_type&.match?(%r{(application|text)/(atom\+|rss\+)?xml})

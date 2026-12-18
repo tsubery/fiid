@@ -33,10 +33,9 @@ class EtagFeed < Feed
     if html_response.code == 304 || new_checksum == etag
       []
     else
-      update!(
-        etag: new_checksum,
-        last_modified: get_last_modified || ''
-      )
+      # Persisted by RetrieveFeedsJob once the item is saved
+      self.etag = new_checksum
+      self.last_modified = get_last_modified || ''
 
       [media_items.new(
         author: title,

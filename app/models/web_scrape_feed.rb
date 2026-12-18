@@ -26,7 +26,7 @@ class WebScrapeFeed < Feed
     if new_checksum == etag
       []
     else
-      update!(etag: new_checksum)
+      self.etag = new_checksum # persisted by RetrieveFeedsJob once items are saved
       extract_media_items(html)
     end
   rescue => e

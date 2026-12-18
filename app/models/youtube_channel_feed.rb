@@ -29,7 +29,7 @@ class YoutubeChannelFeed < YoutubeFeed
     if new_checksum == etag
       []
     else
-      update!(etag: new_checksum)
+      self.etag = new_checksum # persisted by RetrieveFeedsJob once items are saved
 
       rss_entries.map do |rss_entry|
         media_items.find_by(guid: rss_entry[:guid]) ||

@@ -146,7 +146,8 @@ class WebScrapeFeedTest < ActiveSupport::TestCase
     stub_response(feed, headers: { "ETag" => "abc123" })
 
     feed.recent_media_items
-    assert_equal "abc123", feed.reload.etag
+    assert_equal "abc123", feed.etag
+    assert_equal "", feed.reload.etag, "only RetrieveFeedsJob persists the etag"
   end
 
   test "stores body checksum as etag when header absent" do
@@ -154,7 +155,7 @@ class WebScrapeFeedTest < ActiveSupport::TestCase
     stub_response(feed)
 
     feed.recent_media_items
-    assert_equal Digest::MD5.hexdigest(LISTING_HTML), feed.reload.etag
+    assert_equal Digest::MD5.hexdigest(LISTING_HTML), feed.etag
   end
 
   test "returns empty array when etag matches" do
@@ -174,7 +175,7 @@ class WebScrapeFeedTest < ActiveSupport::TestCase
     stub_response(feed, headers: { "ETag" => "new" })
     items = feed.recent_media_items
     assert_equal 2, items.size
-    assert_equal "new", feed.reload.etag
+    assert_equal "new", feed.etag
   end
 
   test "set_type does not override WebScrapeFeed" do

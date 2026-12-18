@@ -52,7 +52,10 @@ class MediaItem < ApplicationRecord
 
   scope :articles, -> { where(mime_type: HTML_MIME_TYPE) }
   scope :unarchived, -> { where(archived: false) }
-  scope :reading_list, -> { articles.unarchived.joins(:feed, :libraries).order("feeds.priority ASC, media_items.created_at DESC") }
+  # "In any library" is a semi-join, not a join on libraries: a join returns an
+  # item once per library it belongs to, which breaks counts and pagination.
+  scope :in_a_library, -> { where(id: LibrariesMediaItem.select(:media_item_id)) }
+  scope :reading_list, -> { articles.unarchived.in_a_library.joins(:feed).order("feeds.priority ASC, media_items.created_at DESC") }
 
   def self.temporary_url
     [TEMPORARY_URL, SecureRandom.hex].join('/') # Must be unique

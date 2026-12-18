@@ -244,6 +244,21 @@ class MediaItemTest < ActiveSupport::TestCase
     assert_not reading_list.include?(media_items(:one)) # video, not article
   end
 
+  test "reading_list returns an item in several libraries once" do
+    article = media_items(:high_priority_article)
+    libraries(:one).media_items << article
+
+    assert_equal 1, MediaItem.reading_list.where(id: article.id).count
+    assert_equal MediaItem.reading_list.ids.uniq, MediaItem.reading_list.ids
+  end
+
+  test "reading_list skips articles that are in no library" do
+    article = media_items(:high_priority_article)
+    article.libraries.clear
+
+    assert_not_includes MediaItem.reading_list, article
+  end
+
   test "reading_list orders by feed priority then created_at" do
     reading_list = MediaItem.reading_list
     high_priority = media_items(:high_priority_article)

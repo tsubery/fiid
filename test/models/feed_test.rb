@@ -107,4 +107,27 @@ class FeedTest < ActiveSupport::TestCase
     )
     assert feed.valid?
   end
+
+  test "Feed::TYPES lists every feed model" do
+    models = Dir[Rails.root.join("app/models/*_feed.rb")].map { |path| File.basename(path, ".rb").camelize }
+    assert models.all? { |name| name.constantize < Feed }
+    assert_equal models.sort, Feed::TYPES.sort
+  end
+
+  test "pollable covers exactly the types that poll" do
+    expected = %w[EtagFeed PocketFeed PodcastShowNotesFeed PodchaserGuestFeed RssFeed
+                  WebScrapeFeed YoutubeChannelFeed YoutubeFeed YoutubePlaylistFeed]
+    assert_equal expected, Feed.types.select(&:poll?).map(&:name).sort
+  end
+
+  test "pollable works before any feed class is loaded" do
+    # A fresh process without eager loading, as in development: with
+    # Feed.descendants this printed nothing because no subclass was loaded yet.
+    env = { "RAILS_ENV" => "test", "CI" => nil }
+    stdout, stderr, status = Open3.capture3(env, "bin/rails", "runner", "puts Feed.pollable.to_sql", chdir: Rails.root.to_s)
+    assert status.success?, stderr
+    assert_includes stdout, "'RssFeed'"
+    assert_includes stdout, "'YoutubeChannelFeed'"
+    assert_not_includes stdout, "'IncomingEmailFeed'"
+  end
 end

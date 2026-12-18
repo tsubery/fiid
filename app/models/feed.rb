@@ -1,7 +1,30 @@
 class Feed < ApplicationRecord
   store_accessor :config, :article_link_selector, :article_link_attribute, :podchaser_guest_name
 
-  scope :pollable, -> { where(type: self.descendants.select(&:poll?).map(&:name)) }
+  # Every STI type, listed by hand: Feed.descendants only knows classes that
+  # are already loaded, so without eager loading (development, tests outside
+  # CI) it was empty and nothing got polled. test/models/feed_test.rb fails
+  # when a *_feed.rb model is missing here.
+  TYPES = %w[
+    BrowserFetchedWebScrapeFeed
+    EtagFeed
+    IncomingEmailFeed
+    PersonalFeed
+    PocketFeed
+    PodcastShowNotesFeed
+    PodchaserGuestFeed
+    RssFeed
+    WebScrapeFeed
+    YoutubeChannelFeed
+    YoutubeFeed
+    YoutubePlaylistFeed
+  ].freeze
+
+  def self.types
+    TYPES.map(&:constantize)
+  end
+
+  scope :pollable, -> { where(type: Feed.types.select(&:poll?).map(&:name)) }
 
   has_and_belongs_to_many :libraries
   has_many :media_items

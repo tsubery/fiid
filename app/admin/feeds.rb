@@ -31,7 +31,7 @@ ActiveAdmin.register Feed do
     f.input :fetch_error_message
     f.input :last_sync
     f.input :libraries, :as => :select, :input_html => { :multiple => true }
-    f.input :type, as: :select, collection: Feed.descendants.map { |c| [c.name, c.name] }
+    f.input :type, as: :select, collection: Feed::TYPES.map { |name| [name, name] }
     f.actions
   end
 

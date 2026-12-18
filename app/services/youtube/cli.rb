@@ -91,6 +91,16 @@ module Youtube
         end
       end
 
+      # argv that downloads url into output_path. The caller spawns it, so it
+      # can time the download out and signal the whole process group.
+      def download_argv(url, output_path)
+        sanitize_url!(url)
+        video_url = canonical_video_url!(url)
+        raise ArgumentError, "output_path must be a non-empty String, got #{output_path.inspect}" unless output_path.is_a?(String) && output_path.present?
+
+        [*command_prefix, "-o", output_path, "--", video_url]
+      end
+
       def stream(url, audio: false, &block)
         sanitize_url!(url)
         url = canonical_video_url!(url)

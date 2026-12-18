@@ -282,7 +282,7 @@ class MediaItem < ApplicationRecord
 
   # Download into a staging dir and move into place only on success, so
   # video_cached? never sees a partial file (mid-download, timed out or
-  # failed). Same basename as the cache path, so dl.sh sees an equivalent
+  # failed). Same basename as the cache path, so yt-dlp sees an equivalent
   # output path; removing the dir also clears any intermediates it leaves.
   def download_into_cache
     staging_dir = File.join(File.dirname(video_cache_file_path), "partial")
@@ -296,13 +296,15 @@ class MediaItem < ApplicationRecord
     FileUtils.rm_rf(staging_dir)
   end
 
-  # Returns true only if dl.sh exited 0 within DOWNLOAD_TIMEOUT. A hung
+  # Returns true only if yt-dlp exited 0 within DOWNLOAD_TIMEOUT. A hung
   # download would otherwise block every later download on the videos queue.
   # Timed in Ruby rather than with timeout(1): uutils' timeout (Ubuntu 25.10+)
   # reports a different exit status than GNU's when --kill-after fires.
   def run_download(output_path)
     # Own process group, so signalling -pid also reaches yt-dlp/ffmpeg children.
-    pid = Process.spawn("/home/ubuntu/dl.sh", url, output_path, pgroup: true)
+    argv = Youtube::CLI.download_argv(url, output_path)
+    Rails.logger.info("Downloading media item ##{id}: #{argv.inspect}")
+    pid = Process.spawn(*argv, pgroup: true)
     waiter = Process.detach(pid)
     return waiter.value.success? if waiter.join(DOWNLOAD_TIMEOUT.to_i)
 

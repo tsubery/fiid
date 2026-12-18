@@ -12,6 +12,8 @@ module Youtube
         end
       end
 
+      # Commands are spawned without a shell (argv arrays), so this check is
+      # defence in depth rather than what keeps a URL from being executed.
       def sanitize_url!(url)
         if url =~ /['"]/
           raise(ArgumentError, "The url #{url.inspect} can be dangerous!")
@@ -20,7 +22,8 @@ module Youtube
 
       def get_video_information(url)
         sanitize_url!(url)
-        stdout, stderr = cmd("-j \"#{url}\"")
+        # "--" ends option parsing, so a URL can never be read as a yt-dlp flag.
+        stdout, stderr = cmd(["-j", "--", url], fixture_key: "-j \"#{url}\"")
         if stderr.present?
           Rails.logger.error(stderr)
         end
@@ -40,7 +43,12 @@ module Youtube
 
       def get_playlist_information(id, length: PLAYLIST_LENGTH)
         sanitize_id!(id)
-        stdout, stderr, status = cmd("-j -I1:#{length} --flat-playlist \"#{id}\"")
+        raise ArgumentError, "length must be a positive Integer, got #{length.inspect}" unless length.is_a?(Integer) && length.positive?
+
+        stdout, stderr, status = cmd(
+          ["-j", "-I1:#{length}", "--flat-playlist", "--", id],
+          fixture_key: "-j -I1:#{length} --flat-playlist \"#{id}\""
+        )
         if status.exitstatus.zero?
           stdout
         else
@@ -50,13 +58,22 @@ module Youtube
 
       def stream(url, audio: false, &block)
         sanitize_url!(url)
-        cmd = "#{DL_BINARY} -r 50M -q --no-call-home #{audio ? "--format bestaudio --extract-audio " : ""} #{url.shellescape} -o -"
-        Open3.popen3(cmd, &block)
+        argv = [DL_BINARY, "-r", "50M", "-q", "--no-call-home"]
+        argv += ["--format", "bestaudio", "--extract-audio"] if audio
+        argv += ["-o", "-", "--", url]
+        Rails.logger.info("Streaming #{argv.inspect}")
+        Open3.popen3(*argv, &block)
       end
 
-      def cmd(args)
+      # args: argv for yt-dlp, never joined into a shell string.
+      # fixture_key: the string test fixtures are named by. It is the command
+      # line as it was written before commands were spawned without a shell,
+      # so recorded fixtures keep matching.
+      def cmd(args, fixture_key:)
+        raise ArgumentError, "args must be an Array of Strings, got #{args.inspect}" unless args.is_a?(Array) && args.all?(String)
+
         if Rails.env.test?
-          args_hash = Digest::MD5.hexdigest(args)
+          args_hash = Digest::MD5.hexdigest(fixture_key)
           caller_method = caller.first.split(".").last.gsub(/[^a-z_]/, '')
           fixture_file = "test/fixtures/youtube_cli/#{caller_method}-#{args_hash}.json"
           if File.exist?(fixture_file)
@@ -74,9 +91,9 @@ module Youtube
       end
 
       def capture_cmd_output(args)
-        cmd = "#{DL_BINARY} #{args}"
-        Rails.logger.info("Executing #{cmd}")
-        Open3.capture3(cmd)
+        argv = [DL_BINARY, *args]
+        Rails.logger.info("Executing #{argv.inspect}")
+        Open3.capture3(*argv)
       end
     end
   end

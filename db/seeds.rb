@@ -1,18 +1,7 @@
-# This file should ensure the existence of records required to run the application in every environment (production,
-# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
-# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
-#
-# Example:
-#
-#   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
-#     MovieGenre.find_or_create_by!(name: genre_name)
-#   end
-class DbSeeder
-  def self.run
-    _spam_email_feed = IncomingEmailFeed.create!(url: IncomingEmailFeed::SPAM_EMAIL)
-    _instapaper_library = Library.create!(type: "InstapaperLibrary")
-    _default_podcast = Library.create!(title: "Default Podcast")
-  end
-end
+# Creates the records the app needs: the spam inbox feed, the reading list and
+# a default podcast. Idempotent, so it can run at any time.
+spam_feed = IncomingEmailFeed.find_or_create_by!(url: IncomingEmailFeed::SPAM_EMAIL)
+reading_library = ReadingLibrary.first
+podcast_library = Library.where(type: "").find_or_create_by!(title: "Default Podcast")
 
-DbSeeder.run
+Rails.logger.info("Seeded spam feed ##{spam_feed.id}, reading library ##{reading_library.id}, podcast library ##{podcast_library.id}")

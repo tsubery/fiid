@@ -26,7 +26,7 @@ Pretty standard Ruby on Rails app. Should be straightforward to run it on Heroku
 
 Running `rails db:seed` creates the reading list, a default podcast library and the spam inbox feed. It is idempotent.
 
-Video downloads need [yt-dlp](https://github.com/yt-dlp/yt-dlp/) at `bin/yt-dlp` and `ffprobe` on the `PATH`. Only YouTube URLs with a plain video id (`[A-Za-z0-9_-]`) are passed to yt-dlp.
+Video downloads need [yt-dlp](https://github.com/yt-dlp/yt-dlp/) and `ffprobe` on the `PATH`. yt-dlp runs as `./bin/yt-dlp` unless `YT_DLP_COMMAND` sets another invocation (e.g. `python3 /path/to/yt_dlp/__main__.py --cookies /path/to/cookies.txt`); it is split into words like a shell would, but never run through one. Only YouTube URLs with a plain video id (`[A-Za-z0-9_-]`) are passed to yt-dlp.
 
 ## Usage
 ### Admin endpoints

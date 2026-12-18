@@ -131,6 +131,40 @@ class YoutubeCLI < ActiveSupport::TestCase
     end
   end
 
+  def with_env(name, value)
+    original = ENV[name]
+    ENV[name] = value
+    yield
+  ensure
+    ENV[name] = original
+  end
+
+  test "YT_DLP_COMMAND replaces the default command, split into argv" do
+    prefix = %(python3 -Werror -Xdev "/opt/yt dlp/yt_dlp/__main__.py" -q --cookies /opt/cookies.txt)
+    with_env("YT_DLP_COMMAND", prefix) do
+      assert_equal ["python3", "-Werror", "-Xdev", "/opt/yt dlp/yt_dlp/__main__.py", "-q", "--cookies", "/opt/cookies.txt"],
+                   Youtube::CLI.command_prefix
+    end
+    with_env("YT_DLP_COMMAND", nil) do
+      assert_equal ["./bin/yt-dlp"], Youtube::CLI.command_prefix
+    end
+    with_env("YT_DLP_COMMAND", "  ") do
+      assert_raises(ArgumentError) { Youtube::CLI.command_prefix }
+    end
+  end
+
+  test "the YT_DLP_COMMAND prefix comes first and is not run through a shell" do
+    Dir.mktmpdir do |dir|
+      marker = File.join(dir, "pwned")
+      with_env("YT_DLP_COMMAND", "/bin/echo prefix $(touch #{marker})") do
+        stdout, _stderr, status = Youtube::CLI.capture_cmd_output(["-j", "--", "https://www.youtube.com/watch?v=abc"])
+        assert status.success?
+        assert_equal "prefix $(touch #{marker}) -j -- https://www.youtube.com/watch?v=abc\n", stdout
+      end
+      assert_not File.exist?(marker)
+    end
+  end
+
   test "cmd refuses a shell string" do
     assert_raises(ArgumentError) { Youtube::CLI.cmd("-j url", fixture_key: "x") }
   end

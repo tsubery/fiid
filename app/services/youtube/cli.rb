@@ -1,13 +1,28 @@
 require 'ostruct'
+require 'shellwords'
 
 module Youtube
   class CLI
     class << self
-      DL_BINARY = "./bin/yt-dlp".freeze
+      DEFAULT_COMMAND = "./bin/yt-dlp".freeze
+      COMMAND_ENV = "YT_DLP_COMMAND".freeze
       PLAYLIST_LENGTH=100
       # The only ids passed to yt-dlp: anything else is rejected before a
       # process is started.
       ID_FORMAT = /\A[a-z0-9_\-]+\z/i
+
+      # The command that runs yt-dlp, as argv. A deployment can set
+      # YT_DLP_COMMAND to its own invocation (interpreter, cookies file, extra
+      # flags) without committing it, e.g.
+      #   YT_DLP_COMMAND="python3 /opt/yt-dlp/yt_dlp/__main__.py --cookies /opt/cookies.txt"
+      # It is split into words like a shell would, but never run through one.
+      def command_prefix
+        raw = ENV.fetch(COMMAND_ENV, DEFAULT_COMMAND)
+        prefix = Shellwords.split(raw)
+        raise ArgumentError, "#{COMMAND_ENV} is empty" if prefix.empty?
+
+        prefix
+      end
 
       def sanitize_id!(id)
         unless id.is_a?(String) && ID_FORMAT.match?(id)
@@ -79,7 +94,7 @@ module Youtube
       def stream(url, audio: false, &block)
         sanitize_url!(url)
         url = canonical_video_url!(url)
-        argv = [DL_BINARY, "-r", "50M", "-q", "--no-call-home"]
+        argv = [*command_prefix, "-r", "50M", "-q", "--no-call-home"]
         argv += ["--format", "bestaudio", "--extract-audio"] if audio
         argv += ["-o", "-", "--", url]
         Rails.logger.info("Streaming #{argv.inspect}")
@@ -112,7 +127,7 @@ module Youtube
       end
 
       def capture_cmd_output(args)
-        argv = [DL_BINARY, *args]
+        argv = [*command_prefix, *args]
         Rails.logger.info("Executing #{argv.inspect}")
         Open3.capture3(*argv)
       end

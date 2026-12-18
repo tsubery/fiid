@@ -13,6 +13,8 @@ module Fiid
     config.active_record.automatically_invert_plural_associations = true
 
     config.action_mailbox.ingress = :sendgrid
+    # Attachments are never resized, so no image_processing gem is needed
+    config.active_storage.variant_processor = :disabled
 
     # Enable DNS rebinding protection and other `Host` header attacks.
     hostname = ENV.fetch("HOSTNAME")

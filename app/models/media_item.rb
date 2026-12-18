@@ -99,7 +99,15 @@ class MediaItem < ApplicationRecord
     end
 
     if video?
-      info = Youtube::Video.new(url).get_information
+      begin
+        info = Youtube::Video.new(url).get_information
+      rescue ArgumentError => e
+        # No valid YouTube id (or a vimeo link): yt-dlp is never run for it,
+        # and reachable == false stops later attempts.
+        Rails.logger.warn("MediaItem ##{id.inspect}: not fetching details for #{url.inspect}: #{e.message}")
+        info = nil
+        self.reachable = false
+      end
 
       if info.present?
 

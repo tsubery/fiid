@@ -5,9 +5,12 @@ module Youtube
     class << self
       DL_BINARY = "./bin/yt-dlp".freeze
       PLAYLIST_LENGTH=100
+      # The only ids passed to yt-dlp: anything else is rejected before a
+      # process is started.
+      ID_FORMAT = /\A[a-z0-9_\-]+\z/i
 
       def sanitize_id!(id)
-        unless id =~ /\A[a-z0-9\-_]+\z/i
+        unless id.is_a?(String) && ID_FORMAT.match?(id)
           raise(ArgumentError, "The id #{id.inspect} can be dangerous!")
         end
       end
@@ -20,10 +23,27 @@ module Youtube
         end
       end
 
+      # Returns the canonical watch URL for url, or raises ArgumentError when
+      # url has no valid YouTube video id. yt-dlp only ever gets this rebuilt
+      # URL, so nothing else from the original URL reaches the command line.
+      def canonical_video_url!(url)
+        id = begin
+          Video.new(url).id
+        rescue URI::InvalidURIError
+          nil
+        end
+        unless id.is_a?(String) && ID_FORMAT.match?(id)
+          raise(ArgumentError, "The url #{url.inspect} has no valid YouTube video id")
+        end
+
+        Video.from_id(id).url
+      end
+
       def get_video_information(url)
         sanitize_url!(url)
+        video_url = canonical_video_url!(url)
         # "--" ends option parsing, so a URL can never be read as a yt-dlp flag.
-        stdout, stderr = cmd(["-j", "--", url], fixture_key: "-j \"#{url}\"")
+        stdout, stderr = cmd(["-j", "--", video_url], fixture_key: "-j \"#{url}\"")
         if stderr.present?
           Rails.logger.error(stderr)
         end
@@ -58,6 +78,7 @@ module Youtube
 
       def stream(url, audio: false, &block)
         sanitize_url!(url)
+        url = canonical_video_url!(url)
         argv = [DL_BINARY, "-r", "50M", "-q", "--no-call-home"]
         argv += ["--format", "bestaudio", "--extract-audio"] if audio
         argv += ["-o", "-", "--", url]

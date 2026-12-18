@@ -171,6 +171,19 @@ class MediaItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "a video url without a valid youtube id is saved unreachable and never fetched" do
+    feed = feeds(:fedguy_channel)
+    original_cmd = Youtube::CLI.method(:cmd)
+    Youtube::CLI.define_singleton_method(:cmd) { |*| flunk "yt-dlp must not run for this url" }
+
+    item = feed.media_items.create!(url: "https://www.youtube.com/watch?v=abc;id", guid: "bad-id")
+
+    assert_equal false, item.reload.reachable
+    assert_not item.has_all_details?
+  ensure
+    Youtube::CLI.define_singleton_method(:cmd, original_cmd)
+  end
+
   test "private video" do
     feed = feeds(:fedguy_channel)
     yt = feed.media_items.create(

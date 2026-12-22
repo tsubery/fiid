@@ -35,8 +35,10 @@ class MediaItemDownloadTest < ActiveSupport::TestCase
     @video = media_items(:youtube_video)
     @video.update_columns(mime_type: MediaItem::VIDEO_MIME_TYPE, reachable: true, duration_seconds: 300)
     @video.define_singleton_method(:probe_cached_duration) { 300.0 }
-    @cache_dir = File.dirname(@video.video_cache_file_path)
-    FileUtils.rm_rf(@cache_dir)
+    # Every test uses the same fixture id, so the real path under public/ would
+    # be shared by the parallel test workers.
+    @cache_dir = cache_dir = Dir.mktmpdir("media_item_download")
+    @video.define_singleton_method(:video_cache_file_path) { File.join(cache_dir, "video") }
   end
 
   teardown do

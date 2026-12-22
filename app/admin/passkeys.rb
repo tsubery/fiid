@@ -63,6 +63,14 @@ ActiveAdmin.register_page "Passkeys" do
           return bytes.buffer;
         }
 
+        // Rails rejects these POSTs with a 422 without the token. Read it on each
+        // request and fail with a clear message if the layout did not render it.
+        function jsonHeaders() {
+          var meta = document.querySelector('meta[name="csrf-token"]');
+          if (!meta || !meta.content) throw new Error('CSRF token missing from the page, reload and try again');
+          return { 'Content-Type': 'application/json', 'X-CSRF-Token': meta.content };
+        }
+
         document.getElementById('register-btn').addEventListener('click', async function() {
           var statusEl = document.getElementById('register-status');
           var label = document.getElementById('passkey-label').value || 'Passkey';
@@ -74,7 +82,7 @@ ActiveAdmin.register_page "Passkeys" do
             console.log('[Passkey] Fetching create_options from server...');
             var optionsResp = await fetch('/passkeys/create_options', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' }
+              headers: jsonHeaders()
             });
             console.log('[Passkey] create_options response status:', optionsResp.status);
 
@@ -95,7 +103,8 @@ ActiveAdmin.register_page "Passkeys" do
             options.user.id = base64urlToBuffer(options.user.id);
             if (options.excludeCredentials) {
               options.excludeCredentials = options.excludeCredentials.map(function(c) {
-                return Object.assign({}, c, { id: base64urlToBuffer(c.id.id) });
+                if (typeof c.id !== 'string') throw new Error('Unexpected excluded credential id: ' + JSON.stringify(c));
+                return Object.assign({}, c, { id: base64urlToBuffer(c.id) });
               });
             }
             console.log('[Passkey] Decoded options, calling navigator.credentials.create()...');
@@ -126,7 +135,7 @@ ActiveAdmin.register_page "Passkeys" do
             statusEl.textContent = 'Verifying with server...';
             var createResp = await fetch('/passkeys/create', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: jsonHeaders(),
               body: JSON.stringify(payload)
             });
             console.log('[Passkey] create response status:', createResp.status);

@@ -1,0 +1,54 @@
+// Lets /read open without a connection. The articles themselves are kept by
+// public/read-app/store.js; this only covers the page and its files.
+const CACHE = "read-shell-<%= Digest::SHA256.hexdigest(read_asset_paths.join).first(12) %>";
+// A saved page is better than a blank one while the server wakes up
+const PAGE_TIMEOUT_MS = 1000;
+const FILES = <%= raw read_asset_paths.to_json %>;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith("read-shell-") && name !== CACHE) await caches.delete(name);
+    }
+    await self.clients.claim();
+    // The page that installed this was loaded without it
+    const page = await fetch("/read").catch(() => null);
+    if (page) await keepPage(page);
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  if (event.request.mode === "navigate" && url.pathname === "/read") {
+    event.respondWith(openPage(event));
+  } else if (url.pathname.startsWith("/read-app/")) {
+    // The stylesheet asks for the fonts without a version
+    const options = { ignoreSearch: url.pathname.endsWith(".woff2") };
+    event.respondWith(caches.match(event.request, options).then((file) => file || fetch(event.request)));
+  }
+});
+
+async function openPage(event) {
+  const fresh = fetch(event.request);
+  // Also when it arrives too late for this visit
+  event.waitUntil(fresh.then((response) => keepPage(response.clone())).catch(() => {}));
+  const late = new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), PAGE_TIMEOUT_MS));
+  try {
+    return await Promise.race([fresh, late]);
+  } catch (error) {
+    const page = await caches.match("/read");
+    console.log(`[read:sw] ${error.message}, saved page: ${Boolean(page)}`);
+    return page ?? fresh;
+  }
+}
+
+// Not when signed out: that is a redirect to the login page
+async function keepPage(response) {
+  if (response.ok && !response.redirected) await (await caches.open(CACHE)).put("/read", response);
+}

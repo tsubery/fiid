@@ -1,0 +1,15 @@
+{
+  "name": "fiid-read-app",
+  "private": true,
+  "description": "Build-time only: the stylesheet and vendored libraries of the /read app. See build.sh.",
+  "dependencies": {
+    "@fontsource-variable/source-serif-4": "5.3.2",
+    "@hotwired/stimulus": "3.2.2",
+    "@tailwindcss/cli": "4.3.5",
+    "@tailwindcss/typography": "0.5.20",
+    "defuddle": "0.19.13",
+    "dompurify": "3.5.2",
+    "lucide-static": "1.95.0",
+    "tailwindcss": "4.3.5"
+  }
+}

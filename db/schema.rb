@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_04_15_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -49,6 +49,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_15_000000) do
     t.bigint "blob_id", null: false
     t.string "variation_digest", null: false
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
+  create_table "article_pages", force: :cascade do |t|
+    t.bigint "media_item_id", null: false
+    t.text "html", default: "", null: false
+    t.text "url", null: false
+    t.string "error", default: "", null: false
+    t.datetime "fetched_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["media_item_id"], name: "index_article_pages_on_media_item_id", unique: true
   end
 
   create_table "feeds", force: :cascade do |t|
@@ -139,6 +150,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_15_000000) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "article_pages", "media_items", on_delete: :cascade
   add_foreign_key "feeds_libraries", "feeds", on_delete: :cascade
   add_foreign_key "feeds_libraries", "libraries", on_delete: :cascade
   add_foreign_key "libraries_media_items", "libraries", on_delete: :cascade

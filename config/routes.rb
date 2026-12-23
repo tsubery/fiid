@@ -7,6 +7,14 @@ Rails.application.routes.draw do
     post "/passkeys/create_options", to: "passkeys#create_options"
     post "/passkeys/create", to: "passkeys#create"
     delete "/passkeys/:id", to: "passkeys#destroy", as: :passkey
+
+    get "/read", to: "read#index", as: :read
+    get "/read/service_worker", to: "read#service_worker", as: :read_service_worker
+    get "/read/manifest", to: "read#manifest", as: :read_manifest
+    get "/read/articles", to: "read#articles", as: :read_articles
+    get "/read/articles/:id/content", to: "read#content", as: :read_article_content
+    post "/read/articles/:id/archive", to: "read#archive", as: :read_article_archive
+    delete "/read/articles/:id/archive", to: "read#unarchive"
   end
 
   post "/passkeys/authenticate_options", to: "passkeys#authenticate_options"

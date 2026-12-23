@@ -1,0 +1,68 @@
+/* Source of public/read-app/read.css. Rebuild with ./build.sh */
+@import "tailwindcss" source(none);
+@source "../app/views/read";
+@source "../public/read-app/*.js";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Source Serif 4";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/read-app/vendor/source-serif-4-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Source Serif 4";
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/read-app/vendor/source-serif-4-latin-wght-italic.woff2") format("woff2");
+}
+
+@theme {
+  --font-serif: "Source Serif 4", ui-serif, Georgia, "Times New Roman", serif;
+  --color-paper: #fbfaf8;
+  --color-panel: #f3f1ed;
+  --color-line: #e3dfd8;
+  --color-ink: #23211e;
+  --color-muted: #6e6961;
+  --color-accent: #1f6f5c;
+}
+
+/* The same names in dark mode, so the markup only says "bg-paper" */
+@layer base {
+  .dark {
+    --color-paper: #191a1b;
+    --color-panel: #212324;
+    --color-line: #34373a;
+    --color-ink: #e6e4e0;
+    --color-muted: #a19d96;
+    --color-accent: #6cc3ab;
+    color-scheme: dark;
+  }
+  button, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+}
+
+@keyframes appear { from { opacity: 0; } }
+
+@layer components {
+  .icon-button {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted transition-colors
+      hover:bg-line/60 hover:text-ink disabled:pointer-events-none disabled:opacity-35;
+  }
+  .field {
+    @apply w-full rounded-lg border border-line bg-paper px-3 py-2 text-ink;
+  }
+  /* Articles on this device open within that time, without a flash of this */
+  .appear-late { animation: appear 150ms 150ms both; }
+  .article-body {
+    @apply prose prose-stone max-w-none font-serif dark:prose-invert
+      prose-headings:font-sans prose-headings:tracking-tight prose-a:decoration-accent/50 prose-a:underline-offset-2
+      prose-img:rounded-lg prose-figcaption:font-sans;
+    font-size: var(--reading-size, 1.1875rem);
+    overflow-wrap: anywhere;
+  }
+  .article-body :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
+}

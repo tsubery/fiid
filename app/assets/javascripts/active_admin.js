@@ -751,7 +751,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const data = await response.json();
 
         if (data.success) {
-          this.showToast(data.created ? "URL added" : "URL already exists");
+          this.showToast(data.message || (data.created ? "URL added" : "URL already exists"));
           //this.fetchArticles(1);
         } else {
           alert("Failed to add URL: " + (data.error || "Unknown error"));

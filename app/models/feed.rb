@@ -28,6 +28,7 @@ class Feed < ApplicationRecord
 
   has_and_belongs_to_many :libraries
   has_many :media_items
+  before_validation :resolve_youtube_channel
   before_validation :set_type
   before_validation :normalize_url
   before_validation :fill_missing_details
@@ -93,6 +94,21 @@ class Feed < ApplicationRecord
   end
 
   MANUALLY_TYPED_FEED_NAMES = %w[EtagFeed PersonalFeed WebScrapeFeed BrowserFetchedWebScrapeFeed PodcastShowNotesFeed].freeze
+
+  # Addresses like youtube.com/@name say nothing about the feed; the channel's
+  # page does. Also repairs feeds saved with such an address before.
+  def resolve_youtube_channel
+    return if MANUALLY_TYPED_FEED_NAMES.include?(type)
+    return unless YoutubeChannelFeed.needs_resolving?(url)
+
+    page_url = url
+    self.url = YoutubeChannelFeed.canonical_url(page_url)
+    logger.info("[Feed] ##{id || 'new'}: #{page_url} is the channel #{url}")
+  rescue YoutubeChannelFeed::PageError => e
+    logger.error("[Feed] ##{id || 'new'}: #{e.message}")
+    # Must not keep a saved feed from recording its sync errors
+    errors.add(:url, e.message) if new_record? || url_changed?
+  end
 
   def set_type
     url = self.url || ''

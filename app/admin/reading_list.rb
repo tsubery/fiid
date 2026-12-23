@@ -33,6 +33,26 @@ ActiveAdmin.register_page "Reading List" do
       doc.at_css("meta[name='#{key}']")&.[]("content")&.strip.presence
     end
 
+    def podcast_library
+      Library.where.not(type: 'ReadingLibrary').first
+    end
+
+    # Follows the channel in the podcast library
+    def add_youtube_channel(url)
+      library = podcast_library
+      raise YoutubeChannelFeed::PageError, "No podcast library to add the channel to" unless library
+
+      feed = YoutubeChannelFeed.from_page(url)
+      added = feed.new_record? || !feed.libraries.include?(library)
+      feed.libraries << library if added
+      feed.save!
+      logger.info("[Reading List] channel #{url} is feed ##{feed.id}, added to library ##{library.id}: #{added}")
+
+      name = feed.title.presence || feed.url
+      { success: true, created: added, feed_id: feed.id,
+        message: added ? "Following #{name}" : "Already following #{name}" }
+    end
+
     def parse_meta_date(str)
       return nil if str.blank?
       Time.parse(str)
@@ -134,9 +154,19 @@ ActiveAdmin.register_page "Reading List" do
 
     url = MediaItem.strip_tracking_params(url)
 
+    if YoutubeChannelFeed.page_url?(url)
+      begin
+        render json: add_youtube_channel(url)
+      rescue YoutubeChannelFeed::PageError, ActiveRecord::RecordInvalid => e
+        logger.error("[Reading List] could not add channel #{url}: #{e.class}: #{e.message}")
+        render json: { success: false, error: e.message }, status: :unprocessable_entity
+      end
+      return
+    end
+
     if MediaItem.video_url?(url)
       mime_type = MediaItem::VIDEO_MIME_TYPE
-      library = Library.where.not(type: 'ReadingLibrary').first
+      library = podcast_library
 
       video = Youtube::Video.new(url)
       if video.id.present?

@@ -554,7 +554,7 @@ export class ReaderController extends Controller {
       const result = await addUrl(this.addUrlTarget.value.trim());
       if (!result.success) throw new Error(result.error || "The URL was not accepted");
       this.addDialogTarget.close();
-      this.toast(result.created ? "Added" : "Already saved");
+      this.toast(result.message ?? (result.created ? "Added" : "Already saved"));
       await this.load({ reset: true });
     } catch (error) {
       if (error instanceof SignedOutError) this.failed(error);

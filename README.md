@@ -37,7 +37,7 @@ Videos are accessible using `/media_items/:media_item_id/video`.
 Podcasts are accessible using `/podcasts/:library_id`. This link should be added to a podcast app.
 
 ### Reading app
-`/read` on the admin subdomain is a reading app for the same reading list as `/admin/reading_list`; both can be used side by side. It shows articles without the clutter of the original page, works on phones, downloads the listed articles ahead of time, and keeps them for reading offline (offline needs https). Articles of the same feed that follow each other are grouped.
+`/read` on the admin subdomain is a reading app for the same reading list as `/admin/reading_list`; both can be used side by side. It shows articles without the clutter of the original page, works on phones, downloads the listed articles ahead of time, and keeps them for reading offline (offline needs https). Articles of the same feed that follow each other are grouped, emails by sender.
 
 * Original pages are downloaded by `FetchArticlePagesJob` into `article_pages`, and removed once the item is archived. The browser extracts the article from them.
 * The scripts are in `public/read-app` and need no build step.

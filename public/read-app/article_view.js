@@ -61,20 +61,56 @@ function emailDocument(html) {
   return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
 }
 
+const isDarkTheme = () => document.documentElement.classList.contains("dark");
+const isTransparent = (color) => /^rgba\(.*, 0\)$/.test(color);
+
+function isLight(color) {
+  const [red, green, blue] = color.match(/[\d.]+/g).map(Number);
+  return 0.299 * red + 0.587 * green + 0.114 * blue > 128;
+}
+
+// Emails are made for a white page. Turns light backgrounds dark and dark text
+// light, keeping the hues. Pictures, and what is dark already, stay as they are.
+function darken(doc) {
+  const changes = [];
+  const change = (element, property, value) => changes.push([element, property, value]);
+  const flipped = (color, lightness) => `oklch(from ${color} calc(${lightness}) c h / alpha)`;
+  const backgrounds = ["background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color"];
+  for (const element of doc.querySelectorAll("html, body, body *")) {
+    const style = doc.defaultView.getComputedStyle(element);
+    for (const property of backgrounds) {
+      const color = style.getPropertyValue(property);
+      // White becomes the color of the page around it
+      if (!isTransparent(color) && isLight(color)) change(element, property, flipped(color, "0.218 + (1 - l) * 0.8"));
+    }
+    if (!isLight(style.color)) change(element, "color", flipped(style.color, "0.95 - l * 0.4"));
+    // The text on it may no longer be readable
+    if (style.backgroundImage !== "none") change(element, "background-image", "none");
+  }
+  const [root, body] = [doc.documentElement, doc.body].map((element) => doc.defaultView.getComputedStyle(element).backgroundColor);
+  if (isTransparent(root) && isTransparent(body)) change(doc.documentElement, "background-color", "var(--paper)");
+  doc.documentElement.style.setProperty("--paper", getComputedStyle(document.documentElement).getPropertyValue("--color-paper"));
+  // Only now: colors are inherited, so changing one changes what others are
+  for (const [element, property, value] of changes) element.style.setProperty(property, value, "important");
+  log.info("email darkened,", changes.length, "changes");
+}
+
 // Emails keep their own design, in a frame that can't run scripts. The frame
 // grows to its content, so the page around it does the scrolling.
 export function emailElement(content, { onKeydown }) {
   assert(content.kind === "document", `a document, got ${content.kind}`);
   const frame = document.createElement("iframe");
   frame.title = "Article";
-  frame.className = "block h-[70vh] w-full rounded-lg border border-line bg-white";
+  frame.className = "block h-[70vh] w-full rounded-lg border border-line bg-white dark:bg-paper";
   // allow-same-origin only lets this page measure it; without allow-scripts
   // nothing inside can use it.
   frame.setAttribute("sandbox", "allow-same-origin allow-popups allow-popups-to-escape-sandbox");
   frame.srcdoc = emailDocument(content.html);
-  frame.addEventListener("load", () => {
-    const doc = frame.contentDocument;
-    if (!doc?.body) return; // removed meanwhile
+  frame.style.visibility = "hidden"; // until it has its colors and size
+
+  const setUp = (doc) => {
+    assert(doc.body, "the email has a body");
+    if (isDarkTheme()) darken(doc);
     doc.documentElement.style.overflowY = "hidden";
     const fit = () => {
       if (!frame.isConnected) return;
@@ -86,6 +122,8 @@ export function emailElement(content, { onKeydown }) {
       frame.style.height = `${doc.documentElement.scrollHeight + 2}px`;
     };
     fit();
+    frame.style.visibility = "";
+    frame.addEventListener("load", fit);
     doc.querySelectorAll("img").forEach((image) => image.complete || image.addEventListener("load", fit));
     let width = frame.clientWidth;
     new ResizeObserver(() => {
@@ -96,6 +134,22 @@ export function emailElement(content, { onKeydown }) {
     // Shortcuts keep working after a click into the email
     doc.addEventListener("keydown", onKeydown);
     log.info("email shown,", frame.style.height, "zoom", doc.body.style.zoom || 1);
+  };
+  // The load event would wait for every image
+  const whenParsed = () => {
+    if (!frame.isConnected) return; // removed meanwhile
+    const doc = frame.contentDocument;
+    if (doc?.URL === "about:srcdoc" && doc.readyState !== "loading") setUp(doc);
+    else requestAnimationFrame(whenParsed);
+  };
+  requestAnimationFrame(whenParsed);
+
+  const dark = isDarkTheme();
+  const themeObserver = new MutationObserver(() => {
+    if (frame.isConnected && isDarkTheme() === dark) return;
+    themeObserver.disconnect();
+    if (frame.isConnected) frame.replaceWith(emailElement(content, { onKeydown }));
   });
+  themeObserver.observe(document.documentElement, { attributeFilter: ["class"] });
   return frame;
 }

@@ -174,31 +174,20 @@ export class ReaderController extends Controller {
     this.loadIfNearEnd();
   }
 
-  // Articles of the same feed that follow each other
-  groups() {
-    const groups = [];
-    let feed;
-    for (const article of this.articles) {
-      const articleFeed = article.feed_id ?? article.source; // lists saved before there were ids
-      if (!groups.length || articleFeed !== feed) groups.push([]);
-      groups.at(-1).push(article);
-      feed = articleFeed;
-    }
-    return groups;
-  }
-
   // Elements that stay are left alone: replacing one between the touch and the
   // click of a tap would lose the tap.
   render() {
+    this.articles = gatherSenders(this.articles);
     const rows = new Map(this.itemTargets.map((row) => [Number(row.dataset.id), row]));
     const headers = new Map();
     const elements = [];
-    const groups = this.groups();
+    const groups = runsBy(groupOf, this.articles);
+    const lastRun = new Set(runsBy(feedOf, this.articles).at(-1)); // may go on in what isn't loaded
     for (const group of groups) {
       const grouped = group.length > 1;
       const open = !grouped || this.isExpanded(group);
       if (grouped) {
-        const more = this.hasMore && group === groups.at(-1);
+        const more = this.hasMore && lastRun.has(group[0]) && (group[0].email || group === groups.at(-1));
         const header = group.map(({ id }) => this.headers.get(id)).find((known) => known && !elements.includes(known))
           ?? this.newHeader();
         this.fillHeader(header, group, { open, more });
@@ -233,7 +222,7 @@ export class ReaderController extends Controller {
   fillHeader(header, group, { open, more }) {
     const [first] = group;
     header.dataset.group = first.id;
-    header.querySelector("[data-slot=source]").textContent = first.source;
+    header.querySelector("[data-slot=source]").textContent = (first.email && first.author) || first.source;
     header.querySelector("[data-slot=size]").textContent = `${group.length}${more ? "+" : ""}`;
     header.querySelector("[data-slot=title]").textContent = first.title;
     header.querySelector("[data-slot=date]").textContent = shortDate(first.date);
@@ -248,10 +237,10 @@ export class ReaderController extends Controller {
   // Opening a group also opens its first article
   toggleGroup(event) {
     const id = Number(event.target.closest("[data-group]")?.dataset.group);
-    const group = this.groups().find((articles) => articles[0].id === id);
+    const group = runsBy(groupOf, this.articles).find((articles) => articles[0].id === id);
     assert(group?.length > 1, `a group that starts with ${id}`);
     const open = !this.isExpanded(group);
-    log.info(open ? "opening" : "closing", "the group of", group.length, group[0].source);
+    log.info(open ? "opening" : "closing", "the group of", group.length, groupOf(group[0]));
     for (const article of group) open ? this.expanded.add(article.id) : this.expanded.delete(article.id);
     this.render();
     if (!open) this.loadIfNearEnd();
@@ -429,20 +418,16 @@ export class ReaderController extends Controller {
     assert(index >= 0, `article ${id} is in the list`);
     const wasCurrent = this.currentId === id;
     const [article] = this.articles.splice(index, 1);
+    // What took its place, or the last one. Not by index: the list may be regrouped
+    const next = this.articles[Math.min(index, this.articles.length - 1)];
     this.total = Math.max(0, this.total - 1);
     outbox.setWanted(id, true);
     log.info("archived", id, article.title);
     this.changed();
-    if (wasCurrent) this.showNear(index);
+    if (wasCurrent) next ? this.show(next) : this.showList();
     this.undoable = { article, index, wasCurrent };
     this.toast("Archived", { undo: true });
     this.flush();
-  }
-
-  // The article that took the archived one's place, or the last one
-  showNear(index) {
-    const article = this.articles[Math.min(index, this.articles.length - 1)];
-    article ? this.show(article) : this.showList();
   }
 
   undo() {
@@ -660,6 +645,35 @@ export class ReaderController extends Controller {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toastTarget.hidden = true), TOAST_MS);
   }
+}
+
+const feedOf = (article) => article.feed_id ?? article.source; // lists saved before there were ids
+// Emails to one address come from many senders
+const groupOf = (article) => (article.email ? `${feedOf(article)} ${article.author.toLowerCase()}` : feedOf(article));
+
+// Splits the list into runs of articles with the same key
+function runsBy(keyOf, articles) {
+  const runs = [];
+  articles.forEach((article, index) => {
+    if (index && keyOf(articles[index - 1]) === keyOf(article)) runs.at(-1).push(article);
+    else runs.push([article]);
+  });
+  return runs;
+}
+
+// Senders alternate, so within a run of emails those of one sender are moved up
+// to that sender's first one. Other articles keep their order.
+function gatherSenders(articles) {
+  const gathered = runsBy(feedOf, articles).flatMap((run) => {
+    const senders = new Map();
+    for (const article of run) {
+      const key = groupOf(article);
+      senders.has(key) ? senders.get(key).push(article) : senders.set(key, [article]);
+    }
+    return [...senders.values()].flat();
+  });
+  assert(gathered.length === articles.length, "gathering keeps every article");
+  return gathered;
 }
 
 function shortDate(value) {

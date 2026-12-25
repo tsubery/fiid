@@ -1,0 +1,99 @@
+<% if groups.empty? %>
+  <p>There are no emails.</p>
+<% else %>
+  <p>
+    Emails by feed and the year they arrived, largest first:
+    <%= number_with_delimiter(groups.sum(&:items)) %> emails, <%= number_to_human_size(groups.sum(&:bytes)) %>.
+    Sizes are what the content takes in the database. Deleting is permanent.
+  </p>
+
+  <%= form_with url: admin_cleanup_delete_path, id: "email-cleanup" do |form| %>
+    <%= form.hidden_field :last_id, value: last_id %>
+    <p style="position: sticky; top: 0; z-index: 1; padding: 10px 0; background: #fff;">
+      <%= form.submit "Delete selected", disabled: true, data: { disable_with: "Deleting…" } %>
+      <span id="cleanup-selected" role="status" style="margin-left: 10px;"></span>
+    </p>
+    <table class="index_table">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="cleanup-all" aria-label="Select all"></th>
+          <th>Size</th>
+          <th>Year</th>
+          <th>Feed</th>
+          <th>Emails</th>
+          <th>Still in reading list</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% groups.each_with_index do |group, index| %>
+          <tr class="<%= index.even? ? "odd" : "even" %>">
+            <td>
+              <%= check_box_tag "groups[]", group.key, false, id: "group-#{group.key}",
+                    aria: { label: "#{group.feed_title} #{group.year}" },
+                    data: { items: group.items, unread: group.unread, bytes: group.bytes } %>
+            </td>
+            <td style="white-space: nowrap;"><%= number_to_human_size(group.bytes) %></td>
+            <td><%= group.year %></td>
+            <td><%= link_to group.feed_title.presence || "Feed ##{group.feed_id}", admin_feed_path(group.feed_id) %></td>
+            <td>
+              <%= link_to number_with_delimiter(group.items), admin_media_items_path(
+                    q: { feed_id_eq: group.feed_id, created_at_gteq: "#{group.year}-01-01", created_at_lt: "#{group.year + 1}-01-01" }) %>
+            </td>
+            <td><%= number_with_delimiter(group.unread) if group.unread.positive? %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+
+  <%= javascript_tag do %>
+    (function() {
+      var form = document.getElementById('email-cleanup');
+      var all = document.getElementById('cleanup-all');
+      var boxes = Array.from(form.querySelectorAll('input[name="groups[]"]'));
+      var submit = form.querySelector('input[type="submit"]');
+      if (!all || !submit || !boxes.length) throw new Error('[Cleanup] the form is incomplete');
+
+      function total(name) {
+        return boxes.reduce(function(sum, box) {
+          var value = Number(box.dataset[name]);
+          if (!Number.isFinite(value)) throw new Error('[Cleanup] no ' + name + ' for ' + box.value);
+          return sum + (box.checked ? value : 0);
+        }, 0);
+      }
+
+      function describe() {
+        var emails = total('items');
+        return emails.toLocaleString() + (emails === 1 ? ' email, ' : ' emails, ') + (total('bytes') / 1048576).toFixed(1) + ' MB';
+      }
+
+      function update() {
+        var checked = boxes.filter(function(box) { return box.checked; }).length;
+        all.checked = checked === boxes.length;
+        all.indeterminate = checked > 0 && !all.checked;
+        submit.disabled = checked === 0;
+        document.getElementById('cleanup-selected').textContent = checked ? describe() : '';
+      }
+
+      all.addEventListener('change', function() {
+        boxes.forEach(function(box) { box.checked = all.checked; });
+        update();
+      });
+      boxes.forEach(function(box) { box.addEventListener('change', update); });
+      form.addEventListener('submit', function(event) {
+        var unread = total('unread');
+        var question = 'Permanently delete ' + describe() + '?' +
+          (unread ? '\n\n' + unread.toLocaleString() + ' of them ' + (unread === 1 ? 'is' : 'are') + ' still in the reading list.' : '');
+        var confirmed = window.confirm(question);
+        console.log('[Cleanup] ' + question + ' -> ' + confirmed);
+        if (!confirmed) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      });
+      // Browsers may restore the boxes when going back
+      window.addEventListener('pageshow', update);
+      update();
+    })();
+  <% end %>
+<% end %>

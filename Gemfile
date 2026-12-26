@@ -12,6 +12,7 @@ gem "activeadmin", "~> 3.2"
 gem "sass-rails"
 gem "sprockets-rails"
 
+gem "brotli"
 gem "feedjira"
 gem "graphql-client"
 gem "ostruct"

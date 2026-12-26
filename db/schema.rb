@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -59,6 +59,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
     t.datetime "fetched_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.binary "html_br"
     t.index ["media_item_id"], name: "index_article_pages_on_media_item_id", unique: true
   end
 
@@ -132,6 +133,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
     t.string "title", default: "", null: false
     t.datetime "updated_at", null: false
     t.string "url", null: false
+    t.binary "description_br"
     t.index ["archived"], name: "index_media_items_on_archived", where: "(archived = false)"
     t.index ["feed_id", "guid"], name: "index_media_items_on_feed_id_and_guid", unique: true
     t.index ["feed_id"], name: "index_media_items_on_feed_id"

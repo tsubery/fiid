@@ -32,7 +32,9 @@ Video downloads need [yt-dlp](https://github.com/yt-dlp/yt-dlp/) and `ffprobe` o
 ### Admin endpoints
 Accessing `/admin` on the deployed domain redirects to `/login`. Using the `SECRET_KEY` as a password should authenticate the session forever. When authenticated admin presents a dashboard with recent media items and top links to activeadmin database managements. Navigating to `/admin/feeds/new` shows a form where a url for a rss feed, youtube channel or youtube playlist can be added. The association with libraries controls where media items would be routed. For YouTube channels the app expects rss url with the structure `https://www.youtube.com/feeds/videos.xml?channel_id=XXXXX` that can be found by viewing the html source of channels. If url is not recognized as Youtube Playlist/Channel it is defaults to treating it as RSS feed.
 
-The `Cleanup` tab shows how much space emails take by feed and year, and deletes the selected ones. Postgres reuses the freed space for new items; to give it back to the disk run `VACUUM FULL media_items` (nothing can use the table meanwhile, and it needs room for a copy). To trace it, filter the log on `[EmailCleanup]`.
+The `Cleanup` tab shows how much space emails take by feed and year, and deletes the selected ones. Deleting also starts `CompactStorageJob`, which gives the freed space back to the disk little by little, without blocking the table. To trace it, filter the log on `[EmailCleanup]` and `[CompactStorage]`.
+
+The content of media items is stored compressed with Brotli. After upgrading from a version that didn't, compress what is there with "Compress and shrink" on the same tab, or `bin/rails runner CompactStorageJob.perform_now`. The latter is better for a large database, as the web server may stop its process, and the job with it, when nobody uses the app. It can be interrupted and started again. SQL can't search the content: use `MediaItem#description`.
 
 ### Public endpoints
 Videos are accessible using `/media_items/:media_item_id/video`.

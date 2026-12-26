@@ -3,9 +3,13 @@
 #
 # Failures are stored too, so an unreachable site isn't retried on every visit.
 class ArticlePage < ApplicationRecord
+  include CompressedText
+
   belongs_to :media_item
 
   validates :url, :fetched_at, presence: true
+  # Removed before long, and someone may be waiting for it
+  compresses :html, quality: 5
 
   TIMEOUT = 15
   MAX_BYTES = 5.megabytes
@@ -62,7 +66,7 @@ class ArticlePage < ApplicationRecord
 
     # Two processes may download the same page at once; the last one wins.
     upsert(
-      { media_item_id: media_item.id, html: html, url: final_url, error: error, fetched_at: Time.current },
+      { media_item_id: media_item.id, **compressed_html(html), url: final_url, error: error, fetched_at: Time.current },
       unique_by: :media_item_id
     )
     logger.info("[ArticlePage] media item ##{media_item.id} #{media_item.url} -> " \

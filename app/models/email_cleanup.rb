@@ -12,7 +12,8 @@ class EmailCleanup
   # The year an email arrived, in UTC like the column
   YEAR = "EXTRACT(YEAR FROM media_items.created_at)::int".freeze
   # As stored, i.e. compressed. Doesn't read the contents.
-  BYTES = "pg_column_size(media_items.description) + COALESCE(pg_column_size(article_pages.html), 0)".freeze
+  BYTES = %w[media_items.description media_items.description_br article_pages.html article_pages.html_br]
+    .map { |column| "COALESCE(pg_column_size(#{column}), 0)" }.join(" + ").freeze
 
   class << self
     # Largest first

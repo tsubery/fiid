@@ -1,4 +1,6 @@
 class MediaItem < ApplicationRecord
+  include CompressedText
+
   validates :guid, uniqueness: { scope: :feed_id }
   validates :url, url: { schemes: %w[http https] }
   validates :url, format: /\A[^']+\z/
@@ -13,6 +15,8 @@ class MediaItem < ApplicationRecord
   before_save :widen_bloomberg_email
   before_save :embed_images_and_resolve_links
   before_save :strip_tracking_params
+  # Kept for years, so worth the time. 11 takes 3 times as long for 1% less.
+  compresses :description, quality: 10
 
   TEMPORARY_URL = "https://temporary.local".freeze
   VIDEO_MIME_TYPE = "video/mp4"

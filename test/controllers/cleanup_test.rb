@@ -1,6 +1,8 @@
 require "test_helper"
 
 class CleanupTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     host! "admin.#{ENV.fetch('HOSTNAME')}"
     authenticate
@@ -43,14 +45,14 @@ class CleanupTest < ActionDispatch::IntegrationTest
   end
 
   test "counts, sizes and what is still in the reading list" do
-    in_two_libraries, archived = Array.new(2) { email(@feed, 2020, "x" * 100) }
+    in_two_libraries, archived = Array.new(2) { email(@feed, 2020, SecureRandom.hex(100)) }
     [in_two_libraries, archived].each { |item| Library.first(2).each { |library| library.add_media_item(item) } }
     archived.archive!
     before = groups[[@feed.id, 2020]]
     assert_equal [2, 1], [before.items, before.unread]
-    assert_operator before.bytes, :>=, 200
+    assert_operator before.bytes, :>=, 200 # as compressed
 
-    ArticlePage.create!(media_item: archived, html: SecureRandom.hex(500), url: "https://example.com", fetched_at: Time.current)
+    ArticlePage.create!(media_item: archived, html: SecureRandom.hex(1000), url: "https://example.com", fetched_at: Time.current)
     after = groups[[@feed.id, 2020]]
     assert_equal 2, after.items
     assert_operator after.bytes, :>=, before.bytes + 1000
@@ -61,7 +63,9 @@ class CleanupTest < ActionDispatch::IntegrationTest
     ArticlePage.create!(media_item: @old, html: "page", url: "https://example.com", fetched_at: Time.current)
     new_year = email(@feed, 2022, "x", at: Time.utc(2022, 1, 1))
     new_years_eve = email(@feed, 2021, "x", at: Time.utc(2021, 12, 31, 23, 59, 59))
-    assert_difference("MediaItem.count", -3) { delete_groups("#{@feed.id}-2021", "#{@spam.feed_id}-2021") }
+    assert_enqueued_with(job: CompactStorageJob) do
+      assert_difference("MediaItem.count", -3) { delete_groups("#{@feed.id}-2021", "#{@spam.feed_id}-2021") }
+    end
 
     assert_select ".flash", text: "Deleted 3 emails"
     assert_empty MediaItem.where(id: [@old, new_years_eve, @spam].map(&:id))
@@ -93,6 +97,28 @@ class CleanupTest < ActionDispatch::IntegrationTest
     assert_no_difference("MediaItem.count") { delete_groups("#{@feed.id}-2021", last_id: "x") }
     assert_no_difference("MediaItem.count") { delete_groups }
     assert_select ".flash", text: "Nothing was selected"
+  end
+
+  test "shows the storage and compacts it on request" do
+    get "/admin/cleanup"
+    assert_select "p", text: /not compressed yet/
+    assert_enqueued_with(job: CompactStorageJob) { post "/admin/cleanup/compact" }
+    assert_redirected_to "/admin/cleanup"
+  end
+
+  test "the admin pages of media items work with compressed content" do
+    html = "<html><p>old</p></html>"
+    @old.update!(description: html)
+    get "/admin/media_items"
+    assert_response :success
+    assert_select "#q_title", 1
+    assert_select "#q_description", 0
+    get "/admin/media_items/#{@old.id}"
+    assert_includes css_select("iframe").first["srcdoc"], html
+    get "/admin/media_items/#{@old.id}/edit"
+    assert_select "textarea[name='media_item[description]']", text: html
+    patch "/admin/media_items/#{@old.id}", params: { media_item: { description: "edited" } }
+    assert_equal "edited", @old.reload.description
   end
 
   test "needs a login" do

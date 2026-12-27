@@ -1,6 +1,9 @@
 ActiveAdmin.register MediaItem do
   permit_params(*(MediaItem.attribute_names(&:to_sym) rescue []), library_ids: [])
 
+  # Stored compressed, so the database can't search it
+  remove_filter :description
+
   scope :all, default: true
   scope :articles, -> { MediaItem.articles }
 

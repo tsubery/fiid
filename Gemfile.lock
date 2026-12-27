@@ -101,6 +101,7 @@ GEM
       msgpack (~> 1.5)
     brakeman (8.1.1)
       racc
+    brotli (0.9.3)
     builder (3.3.0)
     capybara (3.40.0)
       addressable
@@ -451,6 +452,7 @@ DEPENDENCIES
   awesome_print
   bootsnap
   brakeman
+  brotli
   capybara (>= 3.26)
   debug
   feedjira

@@ -1,5 +1,6 @@
 # The original web page of an article, as downloaded. The reading app
-# (ReadController) extracts the readable part of it in the browser.
+# (ReadController) extracts the readable part of it in the browser. Pages are
+# kept after archiving: the original may be gone by the time it is wanted again.
 #
 # Failures are stored too, so an unreachable site isn't retried on every visit.
 class ArticlePage < ApplicationRecord
@@ -8,8 +9,8 @@ class ArticlePage < ApplicationRecord
   belongs_to :media_item
 
   validates :url, :fetched_at, presence: true
-  # Removed before long, and someone may be waiting for it
-  compresses :html, quality: 5
+  # Kept for good, like the media item's own content
+  compresses :html, quality: 10
 
   TIMEOUT = 15
   MAX_BYTES = 5.megabytes
@@ -22,7 +23,6 @@ class ArticlePage < ApplicationRecord
     "Accept" => "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"
   }.freeze
 
-  scope :of_archived_items, -> { where(media_item_id: MediaItem.where(archived: true).select(:id)) }
   scope :current, -> { where("article_pages.error = '' OR article_pages.fetched_at > ?", RETRY_FAILED_AFTER.ago) }
 
   def self.current_for(media_item)

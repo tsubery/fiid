@@ -1,6 +1,6 @@
 <div style="margin-bottom: 20px;">
   <p>
-    All media items take <%= number_to_human_size(storage.table_bytes) %> on disk, for <%= number_to_human_size(storage.content_bytes) %> of content.
+    All media items and article pages take <%= number_to_human_size(storage.table_bytes) %> on disk, for <%= number_to_human_size(storage.content_bytes) %> of content.
     <% if storage.uncompressed.positive? %>
       <%= pluralize(number_with_delimiter(storage.uncompressed), "item") %> not compressed yet.
     <% end %>

@@ -34,7 +34,7 @@ Accessing `/admin` on the deployed domain redirects to `/login`. Using the `SECR
 
 The `Cleanup` tab shows how much space emails take by feed and year, and deletes the selected ones. Deleting also starts `CompactStorageJob`, which gives the freed space back to the disk little by little, without blocking the table. To trace it, filter the log on `[EmailCleanup]` and `[CompactStorage]`.
 
-The content of media items is stored compressed with Brotli. After upgrading from a version that didn't, compress what is there with "Compress and shrink" on the same tab, or `bin/rails runner CompactStorageJob.perform_now`. The latter is better for a large database, as the web server may stop its process, and the job with it, when nobody uses the app. It can be interrupted and started again. SQL can't search the content: use `MediaItem#description`.
+The content of media items and the pages of articles are stored compressed with Brotli. After upgrading from a version that didn't, compress what is there with "Compress and shrink" on the same tab, or `bin/rails runner CompactStorageJob.perform_now`. The latter is better for a large database, as the web server may stop its process, and the job with it, when nobody uses the app. It can be interrupted and started again. SQL can't search the content: use `MediaItem#description` and `ArticlePage#html`.
 
 ### Public endpoints
 Videos are accessible using `/media_items/:media_item_id/video`.
@@ -43,7 +43,7 @@ Podcasts are accessible using `/podcasts/:library_id`. This link should be added
 ### Reading app
 `/read` on the admin subdomain is a reading app for the same reading list as `/admin/reading_list`; both can be used side by side. It shows articles without the clutter of the original page, works on phones, downloads the listed articles ahead of time, and keeps them for reading offline (offline needs https). Articles of the same feed that follow each other are grouped, emails by sender.
 
-* Original pages are downloaded by `FetchArticlePagesJob` into `article_pages`, and removed once the item is archived. The browser extracts the article from them.
+* Original pages are downloaded by `FetchArticlePagesJob` into `article_pages` and kept for good, also after archiving. The browser extracts the article from them.
 * The scripts are in `public/read-app` and need no build step.
 * The stylesheet and the libraries in `public/read-app/vendor` are committed, so deploying needs no Node. Run `read-app/build.sh` after using new Tailwind classes or changing a library's version.
 * To trace what it does, filter the browser console on `[read:` and the Rails log on `[Read]`, `[ArticlePage]` and `[FetchArticlePagesJob]`.

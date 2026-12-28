@@ -42,10 +42,11 @@ class FetchArticlePagesJobTest < ActiveJob::TestCase
     end
   end
 
-  test "skips archived items and removes their pages" do
+  test "keeps the pages of archived items, and downloads none for them" do
     ArticlePage.fetch(@first)
-    @first.update_columns(archived: true)
+    [@first, @second].each { |item| item.update_columns(archived: true) }
     FetchArticlePagesJob.perform_now([@first.id, @second.id])
-    assert_equal [@second.id], ArticlePage.pluck(:media_item_id)
+    assert_equal [@first.id], ArticlePage.pluck(:media_item_id)
+    assert_equal "<p>Hi</p>", ArticlePage.sole.html
   end
 end

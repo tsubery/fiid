@@ -1,5 +1,5 @@
-# Compresses the content of media items that isn't yet (see CompressedText) and
-# gives the space that this, or deleting items, frees back to the disk.
+# Compresses the content of media items and article pages that isn't yet (see
+# CompressedText) and gives the space that this, or deleting items, frees back to the disk.
 #
 # Postgres can only cut off empty space at the end of a table. VACUUM FULL gets
 # around that by copying the table, which blocks it and takes the space for the
@@ -16,27 +16,58 @@ class CompactStorageJob < ApplicationJob
   LOCK_ID = 7_201_226 # Any number that nothing else in this database uses
 
   # Smaller content is stored in the row itself
-  STORED_APART = "pg_column_size(description_br) > 2000".freeze
+  STORED_APART_BYTES = 2000
+
+  # One table and its compressed column
+  Target = Struct.new(:model, :column) do
+    delegate :table_name, to: :model
+
+    def binary
+      "#{column}_br"
+    end
+
+    def uncompressed
+      model.where.not(column => "")
+    end
+
+    def stored_apart
+      model.where("pg_column_size(#{binary}) > #{STORED_APART_BYTES}")
+    end
+
+    def table_bytes
+      select_value("SELECT pg_total_relation_size('#{table_name}')")
+    end
+
+    def content_bytes
+      select_value("SELECT COALESCE(SUM(pg_column_size(#{column}) + COALESCE(pg_column_size(#{binary}), 0)), 0)::bigint FROM #{table_name}")
+    end
+
+    def compact?
+      stored = select_value("SELECT pg_total_relation_size(reltoastrelid) FROM pg_class WHERE oid = '#{table_name}'::regclass")
+      needed = stored_apart.pick(Arel.sql("COALESCE(SUM(pg_column_size(#{binary})), 0)::bigint"))
+      Rails.logger.info("[CompactStorage] #{table_name}: #{needed} bytes of content in #{stored} bytes")
+      stored <= needed * ACCEPTED_OVERHEAD
+    end
+
+    def select_value(sql)
+      Integer(model.connection.select_value(sql))
+    end
+  end
+
+  # Names, as classes are reloaded in development
+  TARGETS = { "MediaItem" => :description, "ArticlePage" => :html }.freeze
 
   Status = Struct.new(:running, :table_bytes, :content_bytes, :uncompressed)
 
   class << self
     def status
-      running = select_value("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = #{LOCK_ID} AND granted " \
+      running = MediaItem.connection.select_value("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = #{LOCK_ID} AND granted " \
                              "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").positive?
-      Status.new(running, table_bytes, content_bytes, MediaItem.where.not(description: "").count)
+      Status.new(running, targets.sum(&:table_bytes), targets.sum(&:content_bytes), targets.sum { |target| target.uncompressed.count })
     end
 
-    def table_bytes
-      select_value("SELECT pg_total_relation_size('media_items')")
-    end
-
-    def content_bytes
-      select_value("SELECT COALESCE(SUM(pg_column_size(description) + COALESCE(pg_column_size(description_br), 0)), 0)::bigint FROM media_items")
-    end
-
-    def select_value(sql)
-      Integer(MediaItem.connection.select_value(sql))
+    def targets
+      TARGETS.map { |name, column| Target.new(name.constantize, column) }
     end
   end
 
@@ -49,12 +80,7 @@ class CompactStorageJob < ApplicationJob
       end
 
       begin
-        started = Time.current
-        before = self.class.table_bytes
-        vacuum
-        compress
-        shrink
-        logger.info("[CompactStorage] done: #{before} -> #{self.class.table_bytes} bytes in #{(Time.current - started).round}s")
+        self.class.targets.each { |target| compact(target) }
       ensure
         connection.select_value("SELECT pg_advisory_unlock(#{LOCK_ID})")
       end
@@ -63,46 +89,45 @@ class CompactStorageJob < ApplicationJob
 
   private
 
+  def compact(target)
+    started = Time.current
+    before = target.table_bytes
+    vacuum(target)
+    compress(target)
+    shrink(target)
+    logger.info("[CompactStorage] #{target.table_name}: done, #{before} -> #{target.table_bytes} bytes in #{(Time.current - started).round}s")
+  end
+
   # Oldest first, so that the content gathers at the start of the table
-  def compress
-    remaining = MediaItem.where.not(description: "")
-    logger.info("[CompactStorage] #{remaining.count} items to compress")
-    remaining.in_batches(of: BATCH_SIZE) do |batch|
+  def compress(target)
+    logger.info("[CompactStorage] #{target.table_name}: #{target.uncompressed.count} rows to compress")
+    target.uncompressed.in_batches(of: BATCH_SIZE) do |batch|
       batch.ids.each do |id|
-        MediaItem.transaction do
-          item = MediaItem.lock.find_by(id: id)
-          next if item.nil? || item[:description].empty?
+        target.model.transaction do
+          row = target.model.lock.find_by(id: id)
+          next if row.nil? || row[target.column].empty?
 
           # Not update!: the podcast is ordered by updated_at
-          item.update_columns(MediaItem.compressed_description(item[:description]))
+          row.update_columns(target.model.public_send(:"compressed_#{target.column}", row[target.column]))
         end
       end
-      vacuum
+      vacuum(target)
     end
   end
 
   # Newest first: those are at the end of the table, unless they were just
   # compressed. Moves each row once at most.
-  def shrink
-    MediaItem.where(STORED_APART).in_batches(of: BATCH_SIZE, order: :desc) do |batch|
-      break if compact?
+  def shrink(target)
+    target.stored_apart.in_batches(of: BATCH_SIZE, order: :desc) do |batch|
+      break if target.compact?
 
-      batch.update_all("description_br = description_br || ''::bytea")
-      vacuum
+      batch.update_all("#{target.binary} = #{target.binary} || ''::bytea")
+      vacuum(target)
     end
   end
 
-  def compact?
-    stored = self.class.select_value(<<~SQL)
-      SELECT pg_total_relation_size(reltoastrelid) FROM pg_class WHERE oid = 'media_items'::regclass
-    SQL
-    needed = self.class.select_value("SELECT COALESCE(SUM(pg_column_size(description_br)), 0)::bigint FROM media_items WHERE #{STORED_APART}")
-    logger.info("[CompactStorage] #{needed} bytes of content in #{stored} bytes")
-    stored <= needed * ACCEPTED_OVERHEAD
-  end
-
-  def vacuum
-    MediaItem.connection.execute("VACUUM media_items")
-    logger.info("[CompactStorage] the table takes #{self.class.table_bytes} bytes")
+  def vacuum(target)
+    target.model.connection.execute("VACUUM #{target.table_name}")
+    logger.info("[CompactStorage] #{target.table_name}: the table takes #{target.table_bytes} bytes")
   end
 end

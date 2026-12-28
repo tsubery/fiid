@@ -15,7 +15,11 @@ class CompactStorageJobTest < ActiveSupport::TestCase
 
   teardown do
     @items.delete_all
-    MediaItem.connection.execute("VACUUM media_items")
+    %w[media_items article_pages].each { |table| MediaItem.connection.execute("VACUUM #{table}") }
+  end
+
+  def uncompressed
+    MediaItem.where.not(description: "").count + ArticlePage.where.not(html: "").count
   end
 
   # Like an email with images: hardly compressible
@@ -26,7 +30,7 @@ class CompactStorageJobTest < ActiveSupport::TestCase
   test "compresses, shrinks the table, and changes nothing else" do
     updated_at = @items.order(:id).pluck(:updated_at)
     before = CompactStorageJob.status
-    assert_equal [false, MediaItem.where.not(description: "").count], [before.running, before.uncompressed]
+    assert_equal [false, uncompressed], [before.running, before.uncompressed]
 
     CompactStorageJob.perform_now
     after = CompactStorageJob.status
@@ -38,8 +42,22 @@ class CompactStorageJobTest < ActiveSupport::TestCase
     # The oldest leave gaps at the start of the table
     @items.where(id: ..@items.order(:id).offset(180).first.id).delete_all
     CompactStorageJob.perform_now
-    assert_operator CompactStorageJob.table_bytes, :<, after.table_bytes * 0.7
+    assert_operator CompactStorageJob.status.table_bytes, :<, after.table_bytes * 0.7
     @items.find_each { |item| assert item.description == content(item.guid[/\d+/].to_i), "#{item.guid} changed" }
+  end
+
+  test "does the same for article pages" do
+    ids = @items.order(:id).ids
+    # Bypasses the model, like a page from before compression
+    ArticlePage.insert_all!(ids.each_with_index.map { |id, i| { media_item_id: id, html: content(i), url: "https://example.com/#{i}", fetched_at: 1.day.ago } })
+    pages = CompactStorageJob.targets.find { |target| target.model == ArticlePage }
+    before = pages.table_bytes
+    assert_equal uncompressed, CompactStorageJob.status.uncompressed
+
+    CompactStorageJob.perform_now
+    assert_equal 0, uncompressed
+    assert_operator pages.table_bytes, :<, before * 0.75
+    ArticlePage.where(media_item_id: ids).find_each { |page| assert page.html == content(page.url[/\d+/].to_i), "#{page.url} changed" }
   end
 
   test "runs once at a time" do
